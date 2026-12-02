@@ -492,3 +492,24 @@ platform-deploy-lib/
     ├── decryptSopsDeploy.groovy
     └── shellDeploy.groovy
 ```
+
+## Notifications: `ntfy.send`
+
+`vars/ntfy.groovy` publishes to an [ntfy](https://ntfy.sh) topic (default `cicd` on `https://ntfy.srvx.cc`).
+The token is a Jenkins **Secret text** credential (default ID `ntfy-cicd-token`); it reaches `curl` only via the
+environment, never through Groovy interpolation. A failed publish is logged and never fails the build.
+
+```groovy
+@Library('platform-deploy-lib@main') _
+
+pipeline {
+  agent any
+  stages { stage('Build') { steps { sh 'make' } } }
+  post {
+    failure { ntfy.send("${env.JOB_NAME} #${env.BUILD_NUMBER} failed", 'see the build log', 4, ['x']) }
+  }
+}
+```
+
+Signature: `ntfy.send(title, message, priority = 3, tags = [], opts = [:])`; `opts`: `topic`, `url`,
+`credentialsId`, `click` (defaults to `env.BUILD_URL`, `null` to omit). Needs `curl` on the agent.
