@@ -513,3 +513,24 @@ pipeline {
 
 Signature: `ntfy.send(title, message, priority = 3, tags = [], opts = [:])`; `opts`: `topic`, `url`,
 `credentialsId`, `click` (defaults to `env.BUILD_URL`, `null` to omit). Needs `curl` on the agent.
+
+## Image scan before push: `trivyImage`
+
+`vars/trivyImage.groovy` scans an image tar with [trivy](https://trivy.dev) before it reaches the registry. It is
+made for build pods where kaniko writes `--no-push --tar-path=/out/image.tar` and a separate push container waits
+for a ready file: the step creates that file only when the scan passes, so a failed gate pushes nothing.
+
+```groovy
+// pod yaml, under containers: (mounts the volume `out` at /out)
+${trivyImage.containerYaml()}
+
+container('kaniko') { sh '/kaniko/executor ... --no-push --tar-path=/out/image.tar' }   // no `touch /out/ready`
+trivyImage(tar: '/out/image.tar', readyFile: '/out/ready', report: 'trivy.json')
+```
+
+- Policy defaults: `severity: 'CRITICAL'`, `ignoreUnfixed: true`, `gate: true` (findings fail the stage).
+- `gate: false` reports only: the table goes to the log, the build is marked UNSTABLE and the image is pushed.
+  Use it for the first week on a project that already has findings.
+- A scan that breaks (no database, bad tar) fails the stage in both modes: an unscanned image is not pushed.
+- The trivy container has no registry credentials; the image is pinned by digest. The vulnerability database is
+  downloaded on each run (about a minute).
