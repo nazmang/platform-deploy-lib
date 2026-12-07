@@ -45,9 +45,11 @@ def call(Map args) {
         ]) {
             rc = sh(returnStatus: true, label: 'trivy image', script: '''
                 set -u
+                # sh runs with -e: without `|| rc=$?` a finding (exit 1) ends the
+                # script here and the JSON report is never written.
+                rc=0
                 trivy image --input "$SCAN_TAR" --scanners vuln --exit-code 1 \\
-                    --no-progress --skip-version-check --format table
-                rc=$?
+                    --no-progress --skip-version-check --format table || rc=$?
                 if [ -n "$SCAN_REPORT" ]; then
                     trivy image --input "$SCAN_TAR" --scanners vuln --skip-db-update \\
                         --no-progress --skip-version-check --format json --output "$SCAN_REPORT" || true
